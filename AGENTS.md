@@ -47,7 +47,7 @@ storium/
 ├── .github/workflows/
 │   ├── ci.yml                  # CI — `checkride --strict` (Node 22.x/24.x) + integration (Docker)
 │   ├── release.yaml            # vX.Y.Z tag → GitHub Release, notes from the matching CHANGELOG section
-│   └── publish.yaml            # vX.Y.Z tag → full check + integration via checkride, then pnpm publish --provenance (Trusted Publishing, npm-publish env)
+│   └── publish.yaml            # vX.Y.Z tag → full check + integration via checkride and pnpm pack, then npm publish --provenance of that tarball in a separate gated job (Trusted Publishing, npm-publish env)
 ├── CONTRIBUTING.md             # Dev setup, test suite, the better-sqlite3 rebuild note
 ├── checkride.config.json       # The check gate — every slot and how it is wired (`pnpm check`)
 ├── sgconfig.yml                # ast-grep config (root) — points at .ast-grep/rules/ (the `struct` check)

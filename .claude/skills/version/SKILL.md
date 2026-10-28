@@ -14,11 +14,12 @@ it in two top-level fields), the changelog lives at `CHANGELOG.md`, and releases
 are tagged `vX.Y.Z`.
 
 Pushing the tag is the release. It triggers `.github/workflows/publish.yaml`
-(gate, then `pnpm publish --provenance` via Trusted Publishing, paused at the
-`npm-publish` approval gate) and `.github/workflows/release.yaml` (GitHub
-Release with the changelog section as notes). A red tag is the expensive
-failure: it parks Publish at its approval gate and leaves a stray GitHub
-Release, and the fix is forward-only. Verify before tagging.
+(gate and `pnpm pack`, then `npm publish --provenance` of that tarball via
+Trusted Publishing, paused at the `npm-publish` approval gate) and
+`.github/workflows/release.yaml` (GitHub Release with the changelog section as
+notes). A red tag is the expensive failure: it fails Publish's build job before
+the approval gate and leaves a stray GitHub Release, and the fix is
+forward-only. Verify before tagging.
 
 The deterministic work — clean-tree check, semver math, the version rewrite —
 is done with `pnpm version` and `git`, never by hand. The model's job is to

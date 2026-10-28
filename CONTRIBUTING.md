@@ -125,11 +125,13 @@ pushes the tag; pushing `main` itself stays yours.
 5. The tag push triggers two independent workflows, kept separate so the npm
    credential surface and the release-authoring surface never share a job:
    - [.github/workflows/publish.yaml](./.github/workflows/publish.yaml):
-     `checkride --strict` + `checkride --strict --only integration`, then
-     `pnpm publish --provenance` —
-     every published tarball is provenance-attested to its commit. Auth is npm
-     **Trusted Publishing** (OIDC): no token exists anywhere, so there is
-     nothing to leak, rotate, or bypass 2FA with. The job runs in the
+     a `build` job runs `checkride --strict` + `checkride --strict --only
+     integration` and `pnpm pack`, with no way to publish; then a `publish`
+     job runs `npm publish --provenance` on that tarball — every published
+     tarball is provenance-attested to its commit. Auth is npm **Trusted
+     Publishing** (OIDC): no token exists anywhere, so there is nothing to
+     leak, rotate, or bypass 2FA with, and the identity never shares a job
+     with the repo's dependencies. The `publish` job runs in the
      `npm-publish` GitHub Environment and **pauses for a required-reviewer
      approval** — the CI equivalent of the old local MFA prompt. Approve it
      from the run page (or the repo's Environments tab) to release.
