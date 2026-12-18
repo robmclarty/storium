@@ -4,9 +4,12 @@ All notable changes to Storium are documented here.
 
 This project uses [Semantic Versioning](https://semver.org/). Pre-1.0 releases may include breaking changes in minor versions.
 
-## Unreleased
+## 0.16.1
+
+Security patch: the last runtime advisories cleared, and a hardened publish pipeline.
 
 - Security: glob 14.0.3 (from 13.0.6), and with it minimatch 11, which clears the last two advisories in storium's runtime tree: GHSA-3g3m-2fjr-6pw4 (glob's walk kept reading directories after its `AbortSignal` aborted) and GHSA-g3hv-75wg-m249 (minimatch's pattern amplification at optimization level 2). Neither reached storium's calls, which pass no signal and only the config's own patterns, but every consumer's audit flagged them. Matching is unchanged for the `schema`, `stores`, and seed globs: glob 13 and 14 return the same files for a real consumer's patterns. `pnpm audit --prod` now lists only the fastify example's tree
+- CI: publishing is split into a `build` job (gate, integration, `pnpm pack`, read-only token) and a gated `publish` job that holds the OIDC identity and runs nothing from the repo, so a compromised dev dependency can no longer mint the publish identity; a red tag now fails before the approval gate
 
 ## 0.16.0
 
