@@ -4,6 +4,10 @@ All notable changes to Storium are documented here.
 
 This project uses [Semantic Versioning](https://semver.org/). Pre-1.0 releases may include breaking changes in minor versions.
 
+## Unreleased
+
+- Security: glob 14.0.3 (from 13.0.6), and with it minimatch 11, which clears the last two advisories in storium's runtime tree: GHSA-3g3m-2fjr-6pw4 (glob's walk kept reading directories after its `AbortSignal` aborted) and GHSA-g3hv-75wg-m249 (minimatch's pattern amplification at optimization level 2). Neither reached storium's calls, which pass no signal and only the config's own patterns, but every consumer's audit flagged them. Matching is unchanged for the `schema`, `stores`, and seed globs: glob 13 and 14 return the same files for a real consumer's patterns. `pnpm audit --prod` now lists only the fastify example's tree
+
 ## 0.16.0
 
 Security release: raised peer floors, a patched toolchain, and supply-chain guards after the 2026 npm compromise waves.
