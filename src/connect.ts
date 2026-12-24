@@ -286,14 +286,20 @@ type PgTarget = { host?: string; port?: number; user?: string; database?: string
  * while it parses. `user@` with no slash gets none, because pg can't read that
  * either. Anything else without a host is refused: `db.example:5432/app` parses as
  * the scheme `db.example:`, and pg would dial its local default instead.
+ *
+ * Two more shapes are refused because their parts would take the function's
+ * credential where pg doesn't go with the whole URL: it reads `socket:` by its path
+ * alone, and a port of 0, given as a number, as no port at all.
  */
 const parsePgUrl = (url: string): { parsed: URL; host: string } => {
   const filled = url.replace(/^(postgres(?:ql)?:\/\/(?:[^/?#]*@(?=\/))?)(?=[/?#]|$)/i, '$1-')
   try {
     const parsed = new URL(filled)
-    const host = parsed.hostname.replace(/^\[|\]$/g, '') // strip IPv6 brackets
+    const host = decodeURIComponent(parsed.hostname.replace(/^\[|\]$/g, '')) // strip IPv6 brackets
     decodeURIComponent(parsed.username + parsed.pathname)
-    if (host) return { parsed, host: filled === url ? host : '' }
+    if (host && parsed.protocol !== 'socket:' && parsed.port !== '0') {
+      return { parsed, host: filled === url ? host : '' }
+    }
   } catch {
     // Every way to fail is the ConfigError below.
   }
@@ -308,8 +314,8 @@ const parsePgUrl = (url: string): { parsed: URL; host: string } => {
  * When components are given they win, using the same `inline ?? dbCredentials`
  * precedence as `buildConnectionUrl`. When a `url` is given it is parsed with
  * Node's built-in WHATWG `URL` — no `pg-connection-string` import (C1) — which
- * percent-encodes the username and pathname and brackets IPv6 hosts, so both are
- * decoded and the brackets stripped, mirroring `pg-connection-string` (D3). A
+ * leaves the username, host and pathname percent-encoded and brackets IPv6 hosts,
+ * so each is decoded and the brackets stripped, mirroring `pg-connection-string` (D3). A
  * `url` without a port, host or database passes no such key, letting pg default
  * or fail at dial (D9), as it does beside a string password (#8). Without a
  * `url`, a missing host or database is the same `ConfigError`

@@ -444,13 +444,14 @@ describe('password function', () => {
     expect(() => storium.connect(config)).toThrow(/driverOptions/)
   })
 
-  // A gap in a `url` is no ambiguity, so it's left to pg (#8). A pg client works out
-  // where it would dial when it's constructed, and only connect() dials.
+  // A pg client works out where it would dial when it's constructed, and only connect() dials.
+  const target = (db: { drizzle: unknown }) => {
+    const { host, port, user, database } = new pg.Client(pgOptions(db))
+    return { host, port, user, database }
+  }
+
+  // A gap in a `url` is no ambiguity, so it's left to pg (#8).
   /* QA-10439 */ it('[QA-10439] pg: a url naming no database or host beside a function dials where it does beside a string', async () => {
-    const target = (db: { drizzle: unknown }) => {
-      const { host, port, user, database } = new pg.Client(pgOptions(db))
-      return { host, port, user, database }
-    }
     const fn = async () => 'token'
     for (const url of [
       'postgres://u@db.example',
@@ -487,6 +488,41 @@ describe('password function', () => {
       expect((thrown as Error).message).not.toMatch(/secret|db\.example/)
       expect((thrown as Error).cause).toBeUndefined()
     }
+  })
+
+  // Beside a function pg gets the parts of a URL, and beside a string the whole. The parts must
+  // never take a credential where the whole wouldn't go. IPv6 isn't here, because pg looks the
+  // address up with its brackets on and fails (QA-10429).
+  /* QA-10441 */ it('[QA-10441] pg: a url of any shape beside a function is refused, or dials where it does beside a string', async () => {
+    const urls = [
+      ['', 'postgres:/', 'postgres://', 'socket://', 'mysql://'],
+      ['', '@', 'u@'],
+      ['', '-', 'db.example', 'db%2Eexample', '%2Frun%2Fpostgresql'],
+      ['', ':0', ':6432'],
+      ['', '/', '/appdb', '#x'],
+    ].reduce((heads, tails) => heads.flatMap((head) => tails.map((tail) => head + tail)), [''])
+    const dials = async (config: StoriumConfig) => {
+      try {
+        const db = storium.connect(config)
+        await db.disconnect()
+        return target(db)
+      } catch (error) {
+        return error
+      }
+    }
+    const accepted: string[] = []
+    for (const url of urls) {
+      const withFunction = await dials({ dialect: 'postgresql', url, password: async () => 'token' })
+      if (withFunction instanceof ConfigError) continue
+      expect(withFunction, url).not.toBeInstanceOf(Error)
+      expect(withFunction, url).toEqual(await dials({ dialect: 'postgresql', url }))
+      accepted.push(url)
+    }
+    expect(accepted).toEqual(expect.arrayContaining([
+      'postgres://u@/appdb',
+      'postgres://u@db%2Eexample:6432/appdb',
+      'postgres://u@%2Frun%2Fpostgresql/appdb',
+    ]))
   })
 
   /* QA-10436 */ it('[QA-10436] pg: driverOptions.password throws ConfigError pointing at the top-level password key (D13)', () => {

@@ -7,6 +7,7 @@ This project uses [Semantic Versioning](https://semver.org/). Pre-1.0 releases m
 ## Unreleased
 
 - Fix (pg): beside a function `password`, a `url` that names no host or database no longer throws at `connect()` (#8). pg fills the gap with its own defaults or fails at dial, as it does beside a string password. A `url` that can't be parsed now throws a `ConfigError` naming `url`, not the platform's bare `TypeError: Invalid URL`. `db.example:5432/app`, which has no scheme, is still refused, because pg would dial its local default instead
+- Fix (pg): beside a function `password`, three shapes of `url` led somewhere other than they do beside a string. `socket://host/path` dialed `host`, where pg reads only the path, and port `0` dialed the default port. Both are now a `ConfigError`. A percent-encoded host is decoded before it's dialed, so `postgres://user@%2Frun%2Fpostgresql/app` reaches that local socket
 
 ## 0.16.1
 
