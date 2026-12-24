@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeAll } from 'vitest'
 import { storium, type StoriumConfig } from 'storium'
+import pg from 'pg'
 import { sql } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/better-sqlite3'
 import Database from 'better-sqlite3'
@@ -441,6 +442,51 @@ describe('password function', () => {
     expect(() => storium.connect(config)).toThrow(ConfigError)
     expect(() => storium.connect(config)).toThrow(/sslmode/)
     expect(() => storium.connect(config)).toThrow(/driverOptions/)
+  })
+
+  // A gap in a `url` is no ambiguity, so it's left to pg (#8). A pg client works out
+  // where it would dial when it's constructed, and only connect() dials.
+  /* QA-10439 */ it('[QA-10439] pg: a url naming no database or host beside a function dials where it does beside a string', async () => {
+    const target = (db: { drizzle: unknown }) => {
+      const { host, port, user, database } = new pg.Client(pgOptions(db))
+      return { host, port, user, database }
+    }
+    const fn = async () => 'token'
+    for (const url of [
+      'postgres://u@db.example',
+      'postgres://u@/appdb',
+      'postgresql:///appdb',
+      'postgres://',
+      'postgres://u@-/appdb', // names a host, however odd
+    ]) {
+      const withString = storium.connect({ dialect: 'postgresql', url })
+      const withFunction = storium.connect({ dialect: 'postgresql', url, password: fn })
+      expect(pgOptions(withFunction).password).toBe(fn)
+      expect(target(withFunction)).toEqual(target(withString))
+      await Promise.all([withString.disconnect(), withFunction.disconnect()])
+    }
+  })
+
+  /* QA-10440 */ it('[QA-10440] pg: an unparsable url beside a function throws a ConfigError that names url and never quotes it', () => {
+    for (const url of [
+      'not-a-url',
+      'postgres://u@', // what an empty host variable leaves, and pg can't read it either
+      'postgres://u:secret@db.example:port/appdb',
+      'postgres://u@db.example/100%', // parses, but doesn't decode
+      'db.example:5432/appdb', // these two parse with no host, so pg would dial its local default
+      'socket:///run/postgresql',
+    ]) {
+      let thrown: unknown
+      try {
+        storium.connect({ dialect: 'postgresql', url, password: async () => 'token' })
+      } catch (error) {
+        thrown = error
+      }
+      expect(thrown, url).toBeInstanceOf(ConfigError)
+      expect((thrown as Error).message).toMatch(/^`url` could not be parsed/)
+      expect((thrown as Error).message).not.toMatch(/secret|db\.example/)
+      expect((thrown as Error).cause).toBeUndefined()
+    }
   })
 
   /* QA-10436 */ it('[QA-10436] pg: driverOptions.password throws ConfigError pointing at the top-level password key (D13)', () => {

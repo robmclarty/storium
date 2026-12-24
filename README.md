@@ -532,8 +532,10 @@ const db = storium.connect({
 
 When `password` is a function, storium builds the pool from the URL's
 components, so `ssl` and any other DSN query parameters go in `driverOptions`,
-not the URL, and the function is handed to pg untouched. A function password on
-any other dialect is a `ConfigError`.
+not the URL, and the function is handed to pg untouched. A URL that names no
+host or database is left to pg's own defaults, as it is beside a string
+password. A URL that can't be parsed is a `ConfigError`, and so is a function
+password on any other dialect.
 
 ## Contributing
 

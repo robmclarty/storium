@@ -671,7 +671,9 @@ export type StoriumConfig<D extends Dialect = Dialect> = {
    * function. A `url` supplied beside a function must therefore not itself carry
    * a password or a query string: either is a `ConfigError` at `connect()`,
    * because the component-built pool can carry neither a second password nor DSN
-   * query parameters (`sslmode`, …) — move those into `driverOptions`.
+   * query parameters (`sslmode`, …) — move those into `driverOptions`. A `url`
+   * that can't be parsed is a `ConfigError` too. One that names no host or
+   * database is left to pg's own defaults, as it is beside a string.
    *
    * The function is handed to pg untouched, so a non-string return is not caught
    * at `connect()`; it surfaces as the first connection's

@@ -273,7 +273,34 @@ const buildConnectionUrl = (config: StoriumConfig): string => {
  * The discrete pg connection target used on the function-password branch, where
  * the pool is built from components rather than a `connectionString` (D2).
  */
-type PgTarget = { host: string; port?: number; user?: string; database: string }
+type PgTarget = { host?: string; port?: number; user?: string; database?: string }
+
+/**
+ * Parse the `url` given beside a function password, or throw one `ConfigError`
+ * naming it. `new URL` and `decodeURIComponent` throw the platform's own errors,
+ * which a caller catching `ConfigError` would miss. Neither is attached as a
+ * cause: Node's carries the whole URL, which may hold a password.
+ *
+ * Only a PostgreSQL URL may leave out its host, which makes `host` empty. `URL`
+ * refuses the `user@/database` that pg accepts, so `-` stands in for the host
+ * while it parses. `user@` with no slash gets none, because pg can't read that
+ * either. Anything else without a host is refused: `db.example:5432/app` parses as
+ * the scheme `db.example:`, and pg would dial its local default instead.
+ */
+const parsePgUrl = (url: string): { parsed: URL; host: string } => {
+  const filled = url.replace(/^(postgres(?:ql)?:\/\/(?:[^/?#]*@(?=\/))?)(?=[/?#]|$)/i, '$1-')
+  try {
+    const parsed = new URL(filled)
+    const host = parsed.hostname.replace(/^\[|\]$/g, '') // strip IPv6 brackets
+    decodeURIComponent(parsed.username + parsed.pathname)
+    if (host) return { parsed, host: filled === url ? host : '' }
+  } catch {
+    // Every way to fail is the ConfigError below.
+  }
+  throw new ConfigError(
+    '`url` could not be parsed as a connection URL. Write it as `postgresql://user@host:5432/database`, with special characters percent-encoded.'
+  )
+}
 
 /**
  * Resolve `host`/`port`/`user`/`database` for the pg function-password branch.
@@ -283,8 +310,10 @@ type PgTarget = { host: string; port?: number; user?: string; database: string }
  * Node's built-in WHATWG `URL` — no `pg-connection-string` import (C1) — which
  * percent-encodes the username and pathname and brackets IPv6 hosts, so both are
  * decoded and the brackets stripped, mirroring `pg-connection-string` (D3). A
- * missing port passes no `port`, letting pg default (D9). A missing host or
- * database is the same `ConfigError` `buildConnectionUrl` throws.
+ * `url` without a port, host or database passes no such key, letting pg default
+ * or fail at dial (D9), as it does beside a string password (#8). Without a
+ * `url`, a missing host or database is the same `ConfigError`
+ * `buildConnectionUrl` throws.
  */
 const resolvePgTarget = (config: StoriumConfig): PgTarget => {
   const url = resolveUrl(config)
@@ -307,7 +336,7 @@ const resolvePgTarget = (config: StoriumConfig): PgTarget => {
     }
   }
 
-  const parsed = new URL(url)
+  const { parsed, host } = parsePgUrl(url)
   // The component pool cannot carry a second password source or the DSN's query
   // parameters (`sslmode`, `application_name`, …), so a `url` that supplies
   // either beside a function password is an ambiguity refused at connect(), the
@@ -323,18 +352,12 @@ const resolvePgTarget = (config: StoriumConfig): PgTarget => {
       `\`password\` is a function, so the pg pool is built from host/port/user/database instead of a connection string, and the URL's query parameters (${names}) would be dropped. Move them into \`driverOptions\` (for example \`?sslmode=require\` becomes \`driverOptions: { ssl: ... }\`) and remove them from the URL.`
     )
   }
-  const host = parsed.hostname.replace(/^\[|\]$/g, '') // strip IPv6 brackets
   const database = decodeURIComponent(parsed.pathname.slice(1))
-  if (!host || !database) {
-    throw new ConfigError(
-      'Either `url` or `host` + `database` must be provided in connection config'
-    )
-  }
   return {
-    host,
+    ...(host !== '' && { host }),
     ...(parsed.port !== '' && { port: Number(parsed.port) }),
     ...(parsed.username !== '' && { user: decodeURIComponent(parsed.username) }),
-    database,
+    ...(database !== '' && { database }),
   }
 }
 
